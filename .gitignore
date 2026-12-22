@@ -1,0 +1,16 @@
+/*
+!/.gitignore
+!/report.mjs
+!/run.cmd
+!/사용법.md
+!/작업지시서_일일실적보고서.md
+!/netlify-site/
+/netlify-site/*
+!/netlify-site/index.html
+!/input/
+/input/*
+!/input/report_template.xlsx
+!/input/mes_prod_20261220.csv
+!/input/mes_prod_20261221.csv
+!/input/sap_sales_20261220.csv
+!/input/sap_sales_20261221.csv

@@ -1,0 +1,77 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일일 실적 편집</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f6;color:#163552;font:15px/1.6 system-ui}#daily-edit{max-width:940px;margin:4vw auto;background:white;padding:clamp(16px,4vw,44px);border-radius:18px}h2,h3{margin:0}.viz-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}hr{border:0;border-top:1px solid #dae6ea;margin:24px 0}.text-muted{color:#53677b;margin-bottom:20px}input,button,select{font:inherit;border:1px solid #bfd1db;padding:9px;border-radius:7px;background:white;color:inherit}select{margin-left:12px}button{cursor:pointer;background:#116d71;color:white;border:0;padding-inline:18px}button:disabled{opacity:.5}input{width:100%;min-width:72px}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{padding:6px;text-align:left;white-space:nowrap}th{font-size:14px}tfoot,thead{background:#eff6f8}tfoot{font-weight:bold}.text-end{text-align:right}.table-responsive{overflow:auto}.text-destructive{color:#a12d24}[data-change]{margin-top:10px}
+</style><body><div id="daily-edit">
+<h2>일일 실적 편집</h2>
+<div class="text-small text-muted">가상 데이터 · 이 브라우저에만 자동 저장 · 원본과 별도 관리</div>
+<div class="viz-controls"><label class="form-label">기준일<select class="form-select"><option value="21">2026-12-21</option><option value="20">2026-12-20</option></select></label></div>
+<div data-tables></div>
+<hr>
+<h3>전일 대비 ±10% 이상 · 12월 21일</h3>
+<div aria-live="polite" class="tabular-nums" data-change></div>
+<div role="alert" class="text-destructive"></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('daily-edit'),q=s=>root.querySelector(s),day=q('select'),box=q('[data-tables]')
+const initial={21:[[['A라인','P-101',1000,980,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',450,18000]]],20:[[['A라인','P-101',1000,800,12],['B라인','P-101',200,200,2],['B라인','P-202',600,580,5]],[['P-101',950,47500],['P-202',500,20000]]]}
+const heads=[['라인','품목코드','계획','실적','불량'],['품목코드','출고','매출(천원)']]
+let data=structuredClone(initial)
+function update(){
+const invalid=Object.values(data).flat(2).some(row=>row.some(x=>x===null||String(x).trim()===''))
+q('[role=alert]').textContent=invalid?'빈칸과 숫자 형식을 확인하세요.':''
+root.querySelectorAll('button').forEach(b=>b.disabled=invalid)
+root.querySelectorAll('tfoot td').forEach(c=>{const {t,j}=c.dataset;c.textContent=invalid?'—':data[day.value][t].reduce((a,r)=>a+r[j],0).toLocaleString('ko-KR')})
+const changes=[]
+if(!invalid)for(const [t,j,label] of [[0,3,'생산'],[1,1,'출고'],[1,2,'매출']]){
+const sum=d=>{const m=new Map();for(const r of data[d][t]){const k=r[1-t].trim().toUpperCase();m.set(k,(m.get(k)||0)+r[j])}return m}
+const a=sum(20),b=sum(21)
+for(const k of new Set([...a.keys(),...b.keys()])){
+if(!a.get(k)||!b.has(k)){changes.push(k+' '+label+' 비교 불가');continue}
+const rate=(b.get(k)-a.get(k))*100/Math.abs(a.get(k))
+if(Math.abs(rate)>=10)changes.push(k+' '+label+' '+(rate>0?'+':'')+rate.toFixed(1)+'%')
+}}
+q('[data-change]').textContent=invalid?'—':changes.join(' · ')||'해당 없음'
+}
+function save(){try{localStorage.setItem('daily-v1',JSON.stringify({modelContent:{dailyRows:data},privateContent:{day:day.value}}))}catch{alert('브라우저 저장 실패. CSV로 저장해 주세요.')}}
+function draw(){
+box.replaceChildren()
+data[day.value].forEach((rows,t)=>{
+const part=document.createElement('section'),n=2-t
+part.innerHTML='<hr><div class="viz-row"><h3>'+['MES 생산','SAP 출고·매출'][t]+'</h3><button class="btn">수정본 CSV 저장</button></div><div class="table-responsive"><table class="table table-sm"><thead><tr>'+heads[t].map(h=>'<th class="text-nowrap">'+h+'</th>').join('')+'</tr></thead><tbody></tbody><tfoot><tr><th colspan="'+n+'">합계</th>'+heads[t].slice(n).map((_,i)=>'<td class="text-end" data-t="'+t+'" data-j="'+(i+n)+'"></td>').join('')+'</tr></tfoot></table></div>'
+box.append(part)
+rows.forEach((r,i)=>{
+const tr=part.querySelector('tbody').insertRow()
+r.forEach((x,j)=>{
+const cell=tr.insertCell(),input=document.createElement('input')
+cell.style.minWidth='84px'
+input.type=j<n?'text':'number';input.step='any';input.className='form-control'+(j<n?'':' text-end')
+input.setAttribute('aria-label',(t?'SAP':'MES')+' '+(i+1)+'행 '+heads[t][j])
+input.value=x??''
+input.oninput=()=>{r[j]=j<n?input.value:Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;update()}
+input.onchange=save
+cell.append(input)
+})})
+part.querySelector('button').onclick=()=>{
+const csv=[['일자',...heads[t]],...rows.map(r=>['2026-12-'+day.value,...r])].map(r=>r.map(x=>'"'+(typeof x==='string'&&/^\s*[=+@-]/.test(x)?"'":"")+String(x).replaceAll('"','""')+'"').join(',')).join(String.fromCharCode(13,10))
+const a=document.createElement('a')
+a.href=URL.createObjectURL(new Blob([String.fromCharCode(65279),csv],{type:'text/csv;charset=utf-8'}))
+a.download='수정본_'+(t?'sap_sales_':'mes_prod_')+'202612'+day.value+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+})
+update()
+}
+function restore(state){
+const d=state?.modelContent?.dailyRows
+if(d&&[20,21].every(k=>Array.isArray(d[k])&&d[k].length===2&&d[k].every((rows,t)=>Array.isArray(rows)&&rows.length===3-t&&rows.every(r=>Array.isArray(r)&&r.length===heads[t].length&&r.every((v,j)=>j<2-t?typeof v==='string':v===null||Number.isFinite(v)))))){
+if(JSON.stringify(data)===JSON.stringify(d)&&day.value===state.privateContent?.day&&box.children.length)return
+data=structuredClone(d);day.value=state.privateContent?.day==='20'?'20':'21'
+}
+draw()
+}
+day.onchange=()=>{draw();save()}
+try{restore(JSON.parse(localStorage.getItem('daily-v1')))}catch{draw()}
+
+})()
+</script>
+</body></html>
